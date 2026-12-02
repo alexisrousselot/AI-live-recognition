@@ -1,0 +1,6 @@
+{
+  "name": "ScanAR",
+  "description": "Application de réalité augmentée ARCore pour scanner des objets et ancrer leur nom en temps réel dans l'espace 3D.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

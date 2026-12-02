@@ -1,0 +1,68 @@
+<resources>
+    <string name="app_name">ScanAR</string>
+
+    <!-- Permission & ARCore setup -->
+    <string name="permission_title">Scanner le monde en 3D</string>
+    <string name="permission_subtitle">ScanAR utilise votre caméra et ARCore pour identifier les objets autour de vous et ancrer leur nom en temps réel dans l\'espace.</string>
+    <string name="permission_button_grant">Activer la caméra AR</string>
+    <string name="permission_denied_hint">L\'accès à la caméra est nécessaire pour le suivi en réalité augmentée. Vous pouvez l\'autoriser dans les paramètres de l\'application.</string>
+    <string name="permission_open_settings">Ouvrir les paramètres</string>
+    <string name="arcore_install_title">Services Google Play pour la RA requis</string>
+    <string name="arcore_install_subtitle">Pour un suivi 3D ultra-précis avec ARCore, installez ou mettez à jour les Services Google Play pour la RA.</string>
+    <string name="arcore_install_action">Installer ARCore</string>
+    <string name="arcore_continue_fallback">Continuer en mode Caméra 3DoF</string>
+
+    <!-- HUD Telemetry & Status -->
+    <string name="engine_arcore_6dof">ARCore 6DoF</string>
+    <string name="engine_fallback_3dof">Caméra 3DoF</string>
+    <string name="engine_checking">Initialisation…</string>
+    <string name="tracking_initializing">Déplacez lentement le téléphone pour cartographier l\'espace</string>
+    <string name="tracking_limited_motion">Mouvement trop rapide — ralentissez légèrement</string>
+    <string name="tracking_limited_light">Éclairage insuffisant pour le suivi ARCore</string>
+    <string name="tracking_limited_features">Visez une zone avec davantage de détails visuels</string>
+    <string name="tracking_ready_hint">Visez un objet et appuyez sur Scanner</string>
+    <string name="surface_locked_badge">Surface détectée</string>
+
+    <!-- Controls & Actions -->
+    <string name="action_scan_object">Scanner</string>
+    <string name="action_scan_scene">Scène</string>
+    <string name="action_scan_focus">Objet</string>
+    <string name="action_auto_scan">Auto</string>
+    <string name="action_manual_pin">Épingler</string>
+    <string name="action_clear_all">Tout effacer</string>
+    <string name="action_anchored_list">Objets ancrés</string>
+    <string name="action_close">Fermer</string>
+    <string name="action_delete">Supprimer</string>
+    <string name="action_save">Enregistrer</string>
+    <string name="action_cancel">Annuler</string>
+
+    <!-- Scan Feedback -->
+    <string name="status_capturing">Capture de l\'image…</string>
+    <string name="status_analyzing">Analyse visuelle IA…</string>
+    <string name="status_anchored_single">Ancré : %1$s</string>
+    <string name="status_anchored_multiple">%1$d objets ancrés en 3D</string>
+    <string name="status_no_object_found">Aucun objet clairement identifiable détecté. Rapprochez-vous ou réessayez.</string>
+    <string name="status_scan_timeout">L\'analyse a pris trop de temps. Vérifiez votre connexion et réessayez.</string>
+
+    <!-- Inspector & Sheets -->
+    <string name="inspector_title">Étiquette ancrée</string>
+    <string name="inspector_name_label">Nom affiché</string>
+    <string name="inspector_category_label">Catégorie</string>
+    <string name="inspector_distance_label">Distance</string>
+    <string name="inspector_height_label">Hauteur au-dessus de l\'objet</string>
+    <string name="manual_pin_title">Épingler un nom personnalisé</string>
+    <string name="manual_pin_hint">Ex. : Clés de voiture, Casque audio…</string>
+    <string name="manual_pin_confirm">Ancrer ici</string>
+    <string name="anchored_list_title">Objets ancrés dans l\'espace</string>
+    <string name="anchored_list_empty">Aucun objet ancré pour le moment. Visez un objet et appuyez sur Scanner pour fixer son nom en 3D.</string>
+    <string name="manual_category">Étiquette libre</string>
+
+    <!-- Content descriptions -->
+    <string name="cd_scan_button">Scanner l\'objet ciblé</string>
+    <string name="cd_auto_scan_toggle">Activer ou désactiver le scan automatique</string>
+    <string name="cd_manual_pin">Ajouter une étiquette manuelle</string>
+    <string name="cd_anchored_list">Afficher la liste des objets ancrés</string>
+    <string name="cd_clear_all">Supprimer toutes les ancres 3D</string>
+    <string name="cd_delete_anchor">Supprimer cette étiquette ancrée</string>
+    <string name="cd_close_sheet">Fermer le panneau</string>
+</resources>
