@@ -83,6 +83,17 @@ fun ScanArScreen(
     LaunchedEffect(hasCameraPermission, installRequestTrigger) {
         if (!hasCameraPermission) return@LaunchedEffect
 
+        val hasArCorePackage = isPackageInstalled(context, "com.google.ar.core")
+        val hasPlayInstallService = canBindPlayStoreInstallService(context)
+
+        // If neither ARCore Services nor Play Store's install service is available,
+        // skip ARCore availability/install calls so we don't trigger InstallService bind errors.
+        if (!hasArCorePackage && !hasPlayInstallService) {
+            Log.i(TAG, "ARCore package and Play Store install service unavailable; activating 3DoF mode.")
+            viewModel.setEngineMode(TrackingEngineMode.FALLBACK_3DOF)
+            return@LaunchedEffect
+        }
+
         try {
             var availability = ArCoreApk.getInstance().checkAvailability(context)
             var attempts = 0
@@ -92,25 +103,40 @@ fun ScanArScreen(
                 attempts++
             }
 
-            if (availability.isSupported && activity != null) {
-                val installStatus = runCatching {
-                    ArCoreApk.getInstance().requestInstall(activity, installRequestTrigger > 0)
-                }.getOrNull()
+            when (availability) {
+                ArCoreApk.Availability.SUPPORTED_INSTALLED -> {
+                    // ARCore is already installed; start session directly without binding Play Store.
+                    viewModel.setEngineMode(TrackingEngineMode.ARCORE_ACTIVE)
+                }
 
-                when (installStatus) {
-                    ArCoreApk.InstallStatus.INSTALLED -> {
-                        viewModel.setEngineMode(TrackingEngineMode.ARCORE_ACTIVE)
-                    }
-                    ArCoreApk.InstallStatus.INSTALL_REQUESTED -> {
+                ArCoreApk.Availability.SUPPORTED_APK_TOO_OLD,
+                ArCoreApk.Availability.SUPPORTED_NOT_INSTALLED -> {
+                    if (!hasPlayInstallService || activity == null) {
+                        viewModel.setEngineMode(TrackingEngineMode.FALLBACK_3DOF)
+                    } else if (installRequestTrigger > 0) {
+                        val installStatus = runCatching {
+                            ArCoreApk.getInstance().requestInstall(activity, true)
+                        }.getOrNull()
+                        when (installStatus) {
+                            ArCoreApk.InstallStatus.INSTALLED -> {
+                                viewModel.setEngineMode(TrackingEngineMode.ARCORE_ACTIVE)
+                            }
+                            ArCoreApk.InstallStatus.INSTALL_REQUESTED -> {
+                                viewModel.setEngineMode(TrackingEngineMode.ARCORE_INSTALL_REQUIRED)
+                            }
+                            null -> {
+                                viewModel.setEngineMode(TrackingEngineMode.FALLBACK_3DOF)
+                            }
+                        }
+                    } else {
                         viewModel.setEngineMode(TrackingEngineMode.ARCORE_INSTALL_REQUIRED)
                     }
-                    null -> {
-                        viewModel.setEngineMode(TrackingEngineMode.FALLBACK_3DOF)
-                    }
                 }
-            } else {
-                Log.i(TAG, "ARCore unavailable ($availability), activating 3DoF camera mode.")
-                viewModel.setEngineMode(TrackingEngineMode.FALLBACK_3DOF)
+
+                else -> {
+                    Log.i(TAG, "ARCore unavailable ($availability), activating 3DoF camera mode.")
+                    viewModel.setEngineMode(TrackingEngineMode.FALLBACK_3DOF)
+                }
             }
         } catch (e: Exception) {
             Log.w(TAG, "ARCore availability check failed; switching to 3DoF camera mode", e)
@@ -255,3 +281,24 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
+
+private fun isPackageInstalled(context: Context, packageName: String): Boolean {
+    return try {
+        context.packageManager.getPackageInfo(packageName, 0)
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
+
+private fun canBindPlayStoreInstallService(context: Context): Boolean {
+    return try {
+        val intent = Intent("com.google.android.play.core.install.BIND_INSTALL_SERVICE")
+            .setPackage("com.android.vending")
+        val resolved = context.packageManager.queryIntentServices(intent, 0)
+        resolved.isNotEmpty()
+    } catch (_: Exception) {
+        false
+    }
+}
+

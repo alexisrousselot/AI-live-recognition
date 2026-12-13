@@ -24,22 +24,18 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Prepare debug keystore
+      - name: Prepare release signing keystore
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
-            else
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
+          if [ ! -f my-upload-key.jks ]; then
+            keytool -genkeypair -v \
+              -keystore my-upload-key.jks \
+              -storepass scanar-release-pass \
+              -alias upload \
+              -keypass scanar-release-pass \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=ScanAR,O=ScanAR,C=FR"
           fi
 
       - name: Configure google-services.json
@@ -51,22 +47,27 @@ jobs:
               printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
               echo "google-services.json restored from GitHub Secret."
             else
-              echo "::warning::app/google-services.json est absent et le secret GOOGLE_SERVICES_JSON n'est pas défini. Firebase AI ne fonctionnera pas tant qu'il ne sera pas configuré."
+              echo "::error::app/google-services.json est absent et le secret GOOGLE_SERVICES_JSON n'est pas défini."
+              exit 1
             fi
           fi
 
-      - name: Build Debug APK
+      - name: Build Release APK (reCAPTCHA App Check enabled)
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: scanar-release-pass
+          KEY_PASSWORD: scanar-release-pass
         run: |
           if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x gradlew
-            ./gradlew :app:assembleDebug --no-daemon
+            ./gradlew :app:assembleRelease --no-daemon
           else
-            gradle :app:assembleDebug --no-daemon
+            gradle :app:assembleRelease --no-daemon
           fi
 
-      - name: Upload ScanAR APK
+      - name: Upload ScanAR Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: ScanAR-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: ScanAR-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
           retention-days: 14
