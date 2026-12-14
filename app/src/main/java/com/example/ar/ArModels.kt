@@ -71,7 +71,7 @@ data class AnchoredObjectLabel(
 sealed interface ScanStatus {
     data object Idle : ScanStatus
     data object Capturing : ScanStatus
-    data object Analyzing : ScanStatus
+    data class Analyzing(val elapsedSeconds: Int = 0) : ScanStatus
     data class Success(val count: Int, val primaryName: String) : ScanStatus
     data class Error(val message: String) : ScanStatus
 }

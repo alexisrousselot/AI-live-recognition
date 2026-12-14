@@ -70,7 +70,7 @@ class ObjectRecognitionService {
             temperature = 0.2f
         }
         Firebase.ai.generativeModel(
-            modelName = "gemini-3.8-flash",
+            modelName = "gemini-3.5-flash-lite",
             generationConfig = config
         )
     }
@@ -103,7 +103,7 @@ class ObjectRecognitionService {
         }
 
         return try {
-            val response = withTimeout(45_000L) {
+            val response = withTimeout(35_000L) {
                 model.generateContent(
                     content {
                         image(bitmap)
@@ -119,14 +119,20 @@ class ObjectRecognitionService {
             RecognitionResult.Success(parsed)
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "Object recognition timed out", e)
-            RecognitionResult.Error("L'analyse a expiré. Vérifiez votre connexion et réessayez.")
+            RecognitionResult.Error("L'analyse a expiré (35s). Vérifiez votre connexion ou réessayez.")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Firebase AI object recognition failed", e)
-            RecognitionResult.Error(
-                e.localizedMessage ?: "Erreur lors de l'analyse de l'image."
-            )
+            val baseMsg = e.localizedMessage ?: "Erreur lors de l'analyse de l'image."
+            val displayMsg = if (baseMsg.contains("App Check", ignoreCase = true) ||
+                baseMsg.contains("403", ignoreCase = true)
+            ) {
+                "$baseMsg [$appCheckDiagnosticStatus]"
+            } else {
+                baseMsg
+            }
+            RecognitionResult.Error(displayMsg)
         }
     }
 

@@ -701,8 +701,12 @@ private fun ScanStatusBanner(
             OpticalCyan,
             null
         )
-        ScanStatus.Analyzing -> Triple(
-            stringResource(R.string.status_analyzing),
+        is ScanStatus.Analyzing -> Triple(
+            if (status.elapsedSeconds > 0) {
+                "${stringResource(R.string.status_analyzing)} (${status.elapsedSeconds}s · Annuler)"
+            } else {
+                stringResource(R.string.status_analyzing)
+            },
             OpticalCyanBright,
             null
         )

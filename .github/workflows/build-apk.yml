@@ -24,18 +24,33 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Prepare release signing keystore
+      - name: Prepare release signing keystore (matching Firebase registered SHA-1/SHA-256)
         run: |
           if [ ! -f my-upload-key.jks ]; then
-            keytool -genkeypair -v \
-              -keystore my-upload-key.jks \
-              -storepass scanar-release-pass \
-              -alias upload \
-              -keypass scanar-release-pass \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=ScanAR,O=ScanAR,C=FR"
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+              keytool -importkeystore \
+                -srckeystore debug.keystore \
+                -srcstorepass android \
+                -srcalias androiddebugkey \
+                -srckeypass android \
+                -destkeystore my-upload-key.jks \
+                -deststorepass android \
+                -destalias upload \
+                -destkeypass android \
+                -noprompt
+              echo "Release keystore created from debug.keystore.base64 (registered SHA-256 preserved)."
+            else
+              keytool -genkeypair -v \
+                -keystore my-upload-key.jks \
+                -storepass android \
+                -alias upload \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=ScanAR,O=ScanAR,C=FR"
+            fi
           fi
 
       - name: Configure google-services.json
@@ -51,12 +66,15 @@ jobs:
               exit 1
             fi
           fi
+          if [ ! -f app/src/main/res/values/firebase_applet_config.xml ]; then
+            echo "::warning::app/src/main/res/values/firebase_applet_config.xml est absent — recaptcha_site_key risque de manquer en mode Release."
+          fi
 
       - name: Build Release APK (reCAPTCHA App Check enabled)
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
-          STORE_PASSWORD: scanar-release-pass
-          KEY_PASSWORD: scanar-release-pass
+          STORE_PASSWORD: android
+          KEY_PASSWORD: android
         run: |
           if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x gradlew

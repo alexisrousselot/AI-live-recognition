@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.ObjectRecognitionService
 import com.example.ai.RecognitionResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -14,7 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 class ScanArViewModel(
@@ -95,73 +96,129 @@ class ScanArViewModel(
         statusResetJob?.cancel()
 
         scanJob = viewModelScope.launch {
-            _uiState.update { it.copy(scanStatus = ScanStatus.Capturing) }
+            var tickerJob: Job? = null
+            try {
+                _uiState.update { it.copy(scanStatus = ScanStatus.Capturing) }
 
-            val bitmap = suspendCancellableCoroutine { cont ->
-                bridge.requestFrameBitmap { bmp ->
-                    if (cont.isActive) cont.resume(bmp)
+                val bitmap = withTimeoutOrNull(3_000L) {
+                    suspendCancellableCoroutine { cont ->
+                        bridge.requestFrameBitmap { bmp ->
+                            if (cont.isActive) cont.resume(bmp)
+                        }
+                    }
                 }
-            }
 
-            if (bitmap == null) {
-                if (!isAuto) {
+                if (bitmap == null) {
+                    if (!isAuto) {
+                        _uiState.update {
+                            it.copy(
+                                scanStatus = ScanStatus.Error(
+                                    "Caméra en cours d'initialisation, réessayez dans un instant."
+                                )
+                            )
+                        }
+                        scheduleStatusReset()
+                    } else {
+                        _uiState.update { it.copy(scanStatus = ScanStatus.Idle) }
+                    }
+                    return@launch
+                }
+
+                _uiState.update { it.copy(scanStatus = ScanStatus.Analyzing(0)) }
+
+                tickerJob = launch {
+                    var secs = 0
+                    while (isActive) {
+                        delay(1_000L)
+                        secs++
+                        _uiState.update { state ->
+                            if (state.scanStatus is ScanStatus.Analyzing) {
+                                state.copy(scanStatus = ScanStatus.Analyzing(secs))
+                            } else {
+                                state
+                            }
+                        }
+                    }
+                }
+
+                // Race the network/SDK call against a hard 35s wall-clock timeout so the UI
+                // can never hang even if an underlying App Check / Play Services task blocks.
+                val deferred = CompletableDeferred<RecognitionResult>()
+                val workerJob = viewModelScope.launch(Dispatchers.IO) {
+                    val r = try {
+                        recognitionService.identifyObjects(
+                            bitmap = bitmap,
+                            scanMode = activeMode,
+                            targetNormX = targetNormX,
+                            targetNormY = targetNormY
+                        )
+                    } catch (t: Throwable) {
+                        if (t is kotlinx.coroutines.CancellationException) throw t
+                        RecognitionResult.Error(
+                            t.localizedMessage ?: "Erreur inattendue lors de l'analyse."
+                        )
+                    }
+                    deferred.complete(r)
+                }
+
+                val result = try {
+                    withTimeoutOrNull(36_000L) { deferred.await() }
+                } finally {
+                    if (!deferred.isCompleted) {
+                        workerJob.cancel()
+                    }
+                }
+                if (result == null) {
                     _uiState.update {
                         it.copy(
                             scanStatus = ScanStatus.Error(
-                                "Caméra en cours d'initialisation, réessayez dans un instant."
+                                "Délai dépassé (35s) : aucune réponse de l'IA. Vérifiez votre connexion Internet."
                             )
                         )
                     }
-                    scheduleStatusReset()
-                } else {
-                    _uiState.update { it.copy(scanStatus = ScanStatus.Idle) }
+                    scheduleStatusReset(5_000L)
+                    return@launch
                 }
-                return@launch
-            }
 
-            _uiState.update { it.copy(scanStatus = ScanStatus.Analyzing) }
-
-            val result = withContext(Dispatchers.IO) {
-                recognitionService.identifyObjects(
-                    bitmap = bitmap,
-                    scanMode = activeMode,
-                    targetNormX = targetNormX,
-                    targetNormY = targetNormY
-                )
-            }
-
-            when (result) {
-                is RecognitionResult.Success -> {
-                    if (result.objects.isEmpty()) {
-                        if (!isAuto) {
+                when (result) {
+                    is RecognitionResult.Success -> {
+                        if (result.objects.isEmpty()) {
+                            if (!isAuto) {
+                                _uiState.update {
+                                    it.copy(
+                                        scanStatus = ScanStatus.Error(
+                                            "Aucun objet identifiable détecté. Rapprochez-vous ou réessayez."
+                                        )
+                                    )
+                                }
+                                scheduleStatusReset()
+                            } else {
+                                _uiState.update { it.copy(scanStatus = ScanStatus.Idle) }
+                            }
+                        } else {
+                            bridge.anchorDetectedObjects(result.objects)
                             _uiState.update {
                                 it.copy(
-                                    scanStatus = ScanStatus.Error(
-                                        "Aucun objet identifiable détecté. Rapprochez-vous ou réessayez."
+                                    scanStatus = ScanStatus.Success(
+                                        count = result.objects.size,
+                                        primaryName = result.objects.first().name
                                     )
                                 )
                             }
-                            scheduleStatusReset()
-                        } else {
-                            _uiState.update { it.copy(scanStatus = ScanStatus.Idle) }
+                            scheduleStatusReset(2_800L)
                         }
-                    } else {
-                        bridge.anchorDetectedObjects(result.objects)
-                        _uiState.update {
-                            it.copy(
-                                scanStatus = ScanStatus.Success(
-                                    count = result.objects.size,
-                                    primaryName = result.objects.first().name
-                                )
-                            )
-                        }
-                        scheduleStatusReset(2_800L)
+                    }
+
+                    is RecognitionResult.Error -> {
+                        _uiState.update { it.copy(scanStatus = ScanStatus.Error(result.message)) }
+                        scheduleStatusReset(5_000L)
                     }
                 }
-
-                is RecognitionResult.Error -> {
-                    _uiState.update { it.copy(scanStatus = ScanStatus.Error(result.message)) }
-                    scheduleStatusReset(4_000L)
+            } finally {
+                tickerJob?.cancel()
+                val current = _uiState.value.scanStatus
+                if (current is ScanStatus.Capturing || current is ScanStatus.Analyzing) {
+                    _uiState.update { it.copy(scanStatus = ScanStatus.Idle) }
                 }
             }
         }
@@ -227,6 +284,7 @@ class ScanArViewModel(
     }
 
     fun dismissStatusBanner() {
+        scanJob?.cancel()
         statusResetJob?.cancel()
         _uiState.update { it.copy(scanStatus = ScanStatus.Idle) }
     }

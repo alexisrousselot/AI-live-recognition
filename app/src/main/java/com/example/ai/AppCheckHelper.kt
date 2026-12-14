@@ -16,6 +16,10 @@ private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
+@Volatile
+var appCheckDiagnosticStatus: String = "Non initialisé"
+    private set
+
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
         if (FirebaseApp.getApps(context).isEmpty()) {
@@ -34,8 +38,10 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 prefs.edit()
                     .putString(DEBUG_SECRET_KEY, debugToken)
                     .commit()
+                appCheckDiagnosticStatus = "Debug (jeton intent configuré)"
                 Log.d(TAG, "App Check debug secret configured successfully.")
             } else {
+                appCheckDiagnosticStatus = "Debug (sans jeton intent)"
                 Log.w(TAG, "No debug token found in Intent extra.")
             }
 
@@ -55,15 +61,19 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                         RecaptchaAppCheckProviderFactory.getInstance(siteKey)
                     )
+                    appCheckDiagnosticStatus = "Release (reCAPTCHA actif)"
                     Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
                 } else {
+                    appCheckDiagnosticStatus = "Release (recaptcha_site_key vide)"
                     Log.e(TAG, "recaptcha_site_key resource string is blank.")
                 }
             } else {
+                appCheckDiagnosticStatus = "Release (recaptcha_site_key manquant)"
                 Log.e(TAG, "recaptcha_site_key string resource not found in package.")
             }
         }
     } catch (e: Exception) {
+        appCheckDiagnosticStatus = "Erreur init AppCheck: ${e.localizedMessage ?: e.javaClass.simpleName}"
         Log.e(TAG, "Failed to initialize Firebase App Check", e)
     }
 }

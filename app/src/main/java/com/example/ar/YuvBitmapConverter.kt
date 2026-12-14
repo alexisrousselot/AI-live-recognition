@@ -17,7 +17,7 @@ import kotlin.math.max
  */
 object YuvBitmapConverter {
 
-    private const val MAX_DIMENSION = 768
+    private const val MAX_DIMENSION = 640
 
     fun yuvImageToBitmap(
         image: Image,
